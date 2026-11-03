@@ -1,0 +1,7 @@
+datasets
+matplotlib
+numpy
+pandas
+scikit-learn
+torch
+transformers
