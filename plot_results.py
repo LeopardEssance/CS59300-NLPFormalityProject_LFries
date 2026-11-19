@@ -1,4 +1,4 @@
-"""Create comparison figures for the CNN and BiLSTM formality models."""
+"""Create comparison figures for available formality models."""
 
 import argparse
 import json
@@ -8,8 +8,18 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 
-MODEL_COLORS = {"cnn": "#176B87", "bilstm": "#D95F59"}
-MODEL_LABELS = {"cnn": "CNN", "bilstm": "BiLSTM"}
+MODEL_COLORS = {
+    "cnn": "#176B87",
+    "bilstm": "#D95F59",
+    "linear": "#5E3C99",
+    "bert": "#E69F00",
+}
+MODEL_LABELS = {
+    "cnn": "CNN",
+    "bilstm": "BiLSTM",
+    "linear": "TF-IDF + Ridge",
+    "bert": "DistilBERT",
+}
 
 
 def load_json(path):

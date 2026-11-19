@@ -1,0 +1,51 @@
+{
+  "model": "Ridge regression",
+  "features": "word TF-IDF (1-2 grams) plus character TF-IDF (3-5 grams)",
+  "seed": 27,
+  "train_examples": 8347,
+  "validation_examples": 927,
+  "test_examples": 2000,
+  "candidate_alphas": [
+    0.01,
+    0.1,
+    1.0,
+    10.0,
+    100.0
+  ],
+  "selected_alpha": 1.0,
+  "validation_selection_metric": "mae",
+  "validation_results": [
+    {
+      "alpha": 0.01,
+      "mae": 0.8382692027840107,
+      "rmse": 1.0579975358408338,
+      "r2": 0.3738145798622553
+    },
+    {
+      "alpha": 0.1,
+      "mae": 0.8159401652820829,
+      "rmse": 1.0262691096968144,
+      "r2": 0.4108089338219214
+    },
+    {
+      "alpha": 1.0,
+      "mae": 0.7602702735270161,
+      "rmse": 0.9492809717154554,
+      "r2": 0.49589246361874684
+    },
+    {
+      "alpha": 10.0,
+      "mae": 0.7878885287049617,
+      "rmse": 0.9718213425656772,
+      "r2": 0.4716685007937945
+    },
+    {
+      "alpha": 100.0,
+      "mae": 0.9583420689206924,
+      "rmse": 1.1653997052375356,
+      "r2": 0.24022771573112645
+    }
+  ],
+  "feature_count": 117011,
+  "refit_before_test": true
+}

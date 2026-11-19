@@ -16,7 +16,8 @@ class FormalityBERT(nn.Module):
             problem_type="regression",
         )
 
-    def forward(self, input_ids, attention_mask):
+    def forward(self, input_ids, attention_mask, token_type_ids=None):
         """Return predictions constrained to the dataset's -3 to 3 score range."""
+        del token_type_ids
         logits = self.encoder(input_ids=input_ids, attention_mask=attention_mask).logits.squeeze(-1)
         return 3 * torch.tanh(logits)

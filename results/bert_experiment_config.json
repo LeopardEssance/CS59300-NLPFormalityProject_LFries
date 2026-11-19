@@ -1,0 +1,15 @@
+{
+  "model": "C:\\Users\\laure\\.cache\\huggingface\\hub\\models--distilbert--distilbert-base-uncased\\snapshots\\12040accade4e8a0f71eabdb258fecc2e7e948be",
+  "tokenizer": "C:\\Users\\laure\\.cache\\huggingface\\hub\\models--distilbert--distilbert-base-uncased\\snapshots\\12040accade4e8a0f71eabdb258fecc2e7e948be",
+  "loss": "mean_absolute_error",
+  "optimizer": "AdamW",
+  "learning_rate": 2e-05,
+  "batch_size": 16,
+  "epochs": 1,
+  "max_length": 128,
+  "seed": 27,
+  "device": "cpu",
+  "train_examples": 8347,
+  "validation_examples": 927,
+  "test_examples": 2000
+}
