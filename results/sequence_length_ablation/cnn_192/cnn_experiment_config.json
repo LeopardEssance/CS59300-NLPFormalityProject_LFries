@@ -1,0 +1,17 @@
+{
+  "model": "cnn",
+  "seed": 27,
+  "validation_seed": 27,
+  "validation_fraction": 0.1,
+  "loss": "mean_absolute_error",
+  "optimizer": "Adam",
+  "learning_rate": 0.001,
+  "batch_size": 64,
+  "epochs": 5,
+  "max_length": 192,
+  "min_frequency": 2,
+  "device": "cuda",
+  "train_examples": 8347,
+  "validation_examples": 927,
+  "test_examples": 2000
+}

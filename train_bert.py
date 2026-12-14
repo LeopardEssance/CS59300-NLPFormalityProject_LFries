@@ -17,6 +17,7 @@ from project_utils import (
     load_pavlick_dataset,
     save_json,
     save_metrics,
+    split_train_validation,
 )
 from train_models import set_seed
 
@@ -65,11 +66,40 @@ def evaluate_model(model, loader, device):
     return evaluate_predictions(targets, predictions)
 
 
-def train(model, train_loader, validation_loader, device, epochs, learning_rate):
+def select_best_epoch(history, candidate_epochs):
+    """Choose the candidate epoch with the lowest validation MAE."""
+    candidate_epochs = set(candidate_epochs)
+    candidates = [
+        item for item in history
+        if item["epoch"] in candidate_epochs
+    ]
+    if len(candidates) != len(candidate_epochs):
+        raise ValueError("Validation history is missing one or more candidate epochs")
+    return min(candidates, key=lambda item: item["validation"]["mae"])["epoch"]
+
+
+def validation_metrics_at_epoch(history, epoch):
+    """Get validation metrics for one recorded epoch."""
+    for item in history:
+        if item["epoch"] == epoch:
+            return item["validation"]
+    raise ValueError(f"Validation history is missing epoch {epoch}")
+
+
+def train(
+    model,
+    train_loader,
+    validation_loader,
+    device,
+    epochs,
+    learning_rate,
+    epoch_budgets=None,
+):
     """Fine-tune DistilBERT with the same MAE objective as word models."""
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate)
     loss_function = nn.L1Loss()
     history = []
+    best_checkpoint = None
     model.to(device)
     for epoch in range(epochs):
         model.train()
@@ -80,10 +110,29 @@ def train(model, train_loader, validation_loader, device, epochs, learning_rate)
             loss = loss_function(predictions, scores.to(device))
             loss.backward()
             optimizer.step()
+        if epoch_budgets and epoch + 1 not in epoch_budgets:
+            print(f"epoch={epoch + 1}/{epochs} validation=not scheduled")
+            continue
         validation_metrics = evaluate_model(model, validation_loader, device)
         history.append({"epoch": epoch + 1, "validation": validation_metrics})
         print(f"epoch={epoch + 1}/{epochs} validation={validation_metrics}")
-    return history
+        if epoch_budgets and epoch + 1 in epoch_budgets:
+            completed_budgets = [
+                budget for budget in epoch_budgets if budget <= epoch + 1
+            ]
+            if select_best_epoch(history, completed_budgets) == epoch + 1:
+                best_checkpoint = {
+                    name: value.detach().cpu().clone()
+                    for name, value in model.state_dict().items()
+                }
+
+    selected_epoch = None
+    if epoch_budgets:
+        selected_epoch = select_best_epoch(history, epoch_budgets)
+        if best_checkpoint is None:
+            raise RuntimeError("No validation-selected checkpoint was saved")
+        model.load_state_dict(best_checkpoint)
+    return model, history, selected_epoch
 
 
 def main():
@@ -91,19 +140,36 @@ def main():
     parser.add_argument("--model-name", default="distilbert-base-uncased")
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--batch-size", type=int, default=16)
-    parser.add_argument("--max-length", type=int, default=128)
+    parser.add_argument("--max-length", type=int, default=192)
     parser.add_argument("--learning-rate", type=float, default=2e-5)
     parser.add_argument("--output-dir", default="results")
     parser.add_argument("--seed", type=int, default=27)
+    parser.add_argument("--validation-seed", type=int, default=27)
+    parser.add_argument(
+        "--epoch-budgets",
+        nargs="+",
+        type=int,
+        help="Candidate epochs; select the checkpoint with the lowest validation MAE",
+    )
     args = parser.parse_args()
+    if args.epochs < 1 or args.batch_size < 1 or args.max_length < 1:
+        parser.error("--epochs, --batch-size, and --max-length must be positive")
+    if args.epoch_budgets:
+        if (
+            any(budget < 1 or budget > args.epochs for budget in args.epoch_budgets)
+            or len(set(args.epoch_budgets)) != len(args.epoch_budgets)
+        ):
+            parser.error("--epoch-budgets must be unique values between 1 and --epochs")
+        args.epoch_budgets.sort()
 
     set_seed(args.seed)
     dataset = load_pavlick_dataset()
     train_frame = dataset_to_frame(dataset["train"])
     test_frame = dataset_to_frame(dataset["test"])
-    validation_frame = train_frame.sample(frac=0.1, random_state=args.seed)
-    train_frame = train_frame.drop(validation_frame.index).reset_index(drop=True)
-    validation_frame = validation_frame.reset_index(drop=True)
+    train_frame, validation_frame = split_train_validation(
+        train_frame,
+        validation_seed=args.validation_seed,
+    )
 
     tokenizer = AutoTokenizer.from_pretrained(args.model_name)
     collate = partial(collate_batch, tokenizer=tokenizer, max_length=args.max_length)
@@ -126,16 +192,22 @@ def main():
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = FormalityBERT(args.model_name)
-    history = train(
+    model, history, selected_epoch = train(
         model,
         train_loader,
         validation_loader,
         device,
         args.epochs,
         args.learning_rate,
+        epoch_budgets=args.epoch_budgets,
     )
     targets, predictions = predict(model, test_loader, device)
     metrics = evaluate_predictions(targets, predictions)
+    selected_validation_metrics = (
+        validation_metrics_at_epoch(history, selected_epoch)
+        if selected_epoch is not None
+        else None
+    )
 
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -170,6 +242,11 @@ def main():
             "epochs": args.epochs,
             "max_length": args.max_length,
             "seed": args.seed,
+            "validation_seed": args.validation_seed,
+            "validation_fraction": 0.1,
+            "epoch_budgets": args.epoch_budgets,
+            "selected_epoch": selected_epoch,
+            "selected_validation_metrics": selected_validation_metrics,
             "device": str(device),
             "train_examples": len(train_frame),
             "validation_examples": len(validation_frame),
@@ -177,6 +254,20 @@ def main():
         },
         output_dir / "bert_experiment_config.json",
     )
+    if args.epoch_budgets:
+        save_json(
+            {
+                "candidate_epochs": args.epoch_budgets,
+                "validation_metrics": [
+                    item for item in history
+                    if item["epoch"] in args.epoch_budgets
+                ],
+                "selected_epoch": selected_epoch,
+                "selected_validation_metrics": selected_validation_metrics,
+                "test_metrics": metrics,
+            },
+            output_dir / "bert_epoch_budget_results.json",
+        )
     print(f"test_metrics={metrics}")
 
 

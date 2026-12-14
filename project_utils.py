@@ -27,6 +27,20 @@ def dataset_to_frame(dataset):
     frame["avg_score"] = frame["avg_score"].astype(float)
     return frame.dropna(subset=["sentence", "avg_score"]).reset_index(drop=True)
 
+def split_train_validation(train_frame, validation_seed=27, validation_fraction=0.1):
+    """Create a reproducible train/validation split independent of model seeds."""
+    if not 0 < validation_fraction < 1:
+        raise ValueError("validation_fraction must be between 0 and 1")
+    validation_frame = train_frame.sample(
+        frac=validation_fraction,
+        random_state=validation_seed,
+    )
+    training_frame = train_frame.drop(validation_frame.index)
+    return (
+        training_frame.reset_index(drop=True),
+        validation_frame.reset_index(drop=True),
+    )
+
 def clean_text(text):
     """Apply light normalization while preserving the words that signal formality."""
     return re.sub(r"\s+", " ", str(text)).strip()
@@ -55,13 +69,13 @@ def tokenize(text):
     """Tokenize into lowercase words and punctuation for the neural baselines."""
     return re.findall(r"\w+|[^\w\s]", clean_text(text).lower())
 
-def encode_sentence(sentence, vocabulary, max_length=128):
+def encode_sentence(sentence, vocabulary, max_length=192):
     """Convert one sentence to bounded vocabulary ids."""
     tokens = tokenize(sentence)[:max_length]
     unknown_id = vocabulary[UNK_TOKEN]
     return torch.tensor([vocabulary.get(token, unknown_id) for token in tokens], dtype=torch.long)
 
-def collate_neural_batch(batch, vocabulary, max_length=128):
+def collate_neural_batch(batch, vocabulary, max_length=192):
     """Pad word-id sequences and return tensors for the CNN and BiLSTM."""
     sequences = [encode_sentence(item[0], vocabulary, max_length) for item in batch]
     lengths = torch.tensor([len(sequence) for sequence in sequences], dtype=torch.long)

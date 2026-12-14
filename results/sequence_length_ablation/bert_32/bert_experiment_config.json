@@ -1,0 +1,20 @@
+{
+  "model": "distilbert-base-uncased",
+  "tokenizer": "distilbert-base-uncased",
+  "loss": "mean_absolute_error",
+  "optimizer": "AdamW",
+  "learning_rate": 2e-05,
+  "batch_size": 16,
+  "epochs": 3,
+  "max_length": 32,
+  "seed": 27,
+  "validation_seed": 27,
+  "validation_fraction": 0.1,
+  "epoch_budgets": null,
+  "selected_epoch": null,
+  "selected_validation_metrics": null,
+  "device": "cuda",
+  "train_examples": 8347,
+  "validation_examples": 927,
+  "test_examples": 2000
+}
